@@ -113,6 +113,29 @@ namespace StudentViolations.API.Class
             return service;
         }
 
+        public async Task<ServiceResponse<bool>> UpdateProfilePhoto(int studentId, string base64Photo)
+        {
+            var service = new ServiceResponse<bool>();
+            using var connection = new SqlConnection(_connectionString);
+            try
+            {
+                await connection.OpenAsync();
+                var affected = await connection.ExecuteAsync(
+                    "UPDATE dbo.Users SET ProfilePhoto = @ProfilePhoto WHERE StudentID = @StudentID",
+                    new { StudentID = studentId, ProfilePhoto = base64Photo });
+                service.Status = affected == 1 ? 200 : 404;
+                service.Message = affected == 1 ? "Profile photo updated successfully." : "Account not found.";
+                service.Data = affected == 1;
+            }
+            catch (Exception ex)
+            {
+                service.Status = 500;
+                service.Message = $"UpdateProfilePhoto error: {ex.Message}";
+                service.Data = false;
+            }
+            return service;
+        }
+
         public async Task<ServiceResponse<bool>> DeleteUser(int studentId)
         {
             var service = new ServiceResponse<bool>();

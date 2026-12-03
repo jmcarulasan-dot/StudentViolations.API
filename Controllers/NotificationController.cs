@@ -23,7 +23,9 @@ namespace StudentViolations.API.Controllers
         public async Task<IActionResult> GetMyNotifications()
         {
             var username = User.FindFirstValue(ClaimTypes.Name);
-            var role = User.FindFirstValue(ClaimTypes.Role)?.ToLower();
+            // Keep the role value as issued in the JWT. Role notifications are
+            // stored with the same value (for example, "SAO").
+            var role = User.FindFirstValue(ClaimTypes.Role)?.Trim();
 
             if (string.IsNullOrEmpty(username))
                 return Unauthorized(new { status = 401, message = "User not found in token." });
@@ -45,7 +47,7 @@ namespace StudentViolations.API.Controllers
         public async Task<IActionResult> GetUnreadCount()
         {
             var username = User.FindFirstValue(ClaimTypes.Name);
-            var role = User.FindFirstValue(ClaimTypes.Role)?.ToLower();
+            var role = User.FindFirstValue(ClaimTypes.Role)?.Trim();
 
             if (string.IsNullOrEmpty(username))
                 return Unauthorized(new { status = 401, message = "User not found in token." });
@@ -72,7 +74,7 @@ namespace StudentViolations.API.Controllers
         public async Task<IActionResult> MarkAllAsRead()
         {
             var username = User.FindFirstValue(ClaimTypes.Name);
-            var role = User.FindFirstValue(ClaimTypes.Role)?.ToLower();
+            var role = User.FindFirstValue(ClaimTypes.Role)?.Trim();
 
             if (string.IsNullOrEmpty(username))
                 return Unauthorized(new { status = 401, message = "User not found in token." });

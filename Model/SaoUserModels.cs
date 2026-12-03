@@ -29,4 +29,9 @@ namespace StudentViolations.API.Model
         public string? Gender { get; set; }
         public string? Address { get; set; }
     }
+
+    public sealed class SaoProfilePhotoRequest
+    {
+        public string? Base64Photo { get; set; }
+    }
 }

@@ -54,6 +54,95 @@ namespace StudentViolations.API.Controllers
             });
         }
 
+        // GET api/sao/me - return only the signed-in SAO account's safe profile fields.
+        [HttpGet("me")]
+        public async Task<IActionResult> GetMyProfile()
+        {
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Unauthorized(new { status = 401, message = "Account ID is missing from the sign-in token." });
+
+            var result = await _saoRepository.GetUserById(userId);
+            if (result.Status != 200 || result.Data == null)
+                return StatusCode(result.Status, new { status = result.Status, message = result.Message });
+
+            var user = result.Data;
+            return Ok(new
+            {
+                status = 200,
+                message = "Profile retrieved successfully.",
+                data = new
+                {
+                    id = user.StudentID,
+                    username = user.Username,
+                    first_name = user.FirstName,
+                    last_name = user.LastName,
+                    email = user.Email,
+                    role = user.Role,
+                    gender = user.Gender,
+                    address = user.Address,
+                    contact_number = user.ContactNumber,
+                    profile_photo = user.ProfilePhoto
+                }
+            });
+        }
+
+        // PUT api/sao/me - update only the signed-in SAO account.
+        [HttpPut("me")]
+        public async Task<IActionResult> UpdateMyProfile([FromBody] SaoUserUpdateRequest request)
+        {
+            if (request == null)
+                return BadRequest(new { status = 400, message = "Profile information is required." });
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Unauthorized(new { status = 401, message = "Account ID is missing from the sign-in token." });
+
+            request.FirstName = request.FirstName?.Trim();
+            request.LastName = request.LastName?.Trim();
+            request.Email = request.Email?.Trim();
+            request.ContactNumber = request.ContactNumber?.Trim();
+            request.Address = request.Address?.Trim();
+
+            if (string.IsNullOrWhiteSpace(request.FirstName) || string.IsNullOrWhiteSpace(request.LastName))
+                return BadRequest(new { status = 400, message = "First and last name are required." });
+            if (string.IsNullOrWhiteSpace(request.Email) || !Regex.IsMatch(request.Email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+                return BadRequest(new { status = 400, message = "Enter a valid email address." });
+
+            var previous = await _saoRepository.GetUserById(userId);
+            if (previous.Status != 200 || previous.Data == null)
+                return StatusCode(previous.Status, new { status = previous.Status, message = previous.Message });
+
+            request.Gender = previous.Data.Gender;
+            var result = await _saoRepository.UpdateUser(userId, request);
+            if (result.Status != 200)
+                return StatusCode(result.Status, new { status = result.Status, message = result.Message });
+
+            await RecordAuditAsync("ProfileUpdated", "User", userId.ToString(), previous.Data.StudentNo,
+                null, null, $"Profile updated by {previous.Data.Username}.");
+            return Ok(new { status = 200, message = "Profile updated successfully." });
+        }
+
+        // PUT api/sao/me/photo - update the signed-in SAO account photo.
+        [HttpPut("me/photo")]
+        public async Task<IActionResult> UpdateMyProfilePhoto([FromBody] SaoProfilePhotoRequest request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.Base64Photo))
+                return BadRequest(new { status = 400, message = "Choose a profile photo first." });
+            if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Unauthorized(new { status = 401, message = "Account ID is missing from the sign-in token." });
+            if (request.Base64Photo.Length > 3_000_000)
+                return BadRequest(new { status = 400, message = "Photo is too large. Choose an image under 2 MB." });
+            if (!request.Base64Photo.StartsWith("/9j/", StringComparison.Ordinal) &&
+                !request.Base64Photo.StartsWith("iVBOR", StringComparison.Ordinal))
+                return BadRequest(new { status = 400, message = "Choose a JPEG or PNG image." });
+
+            var result = await _saoRepository.UpdateProfilePhoto(userId, request.Base64Photo);
+            if (result.Status != 200)
+                return StatusCode(result.Status, new { status = result.Status, message = result.Message });
+
+            await RecordAuditAsync("ProfilePhotoUpdated", "User", userId.ToString(), null,
+                null, null, "SAO profile photo updated.");
+            return Ok(new { status = 200, message = "Profile photo updated successfully." });
+        }
+
         // GET api/sao/audit?take=100&studentNo=...
         [HttpGet("audit")]
         public async Task<IActionResult> GetAuditHistory([FromQuery] int take = 100, [FromQuery] string? studentNo = null)
@@ -121,7 +210,8 @@ namespace StudentViolations.API.Controllers
                     course = user.Course,
                     year = user.Year,
                     address = user.Address,
-                    contact_number = user.ContactNumber
+                    contact_number = user.ContactNumber,
+                    profile_photo = user.ProfilePhoto
                 }
             });
         }
@@ -184,13 +274,10 @@ namespace StudentViolations.API.Controllers
                 return StatusCode(result.Status, new { status = result.Status, message = result.Message });
 
             var violations = result.Data ?? new List<ViolationModel>();
-            if (violations.Count == 0)
-                return NotFound(new { status = 404, message = "No violations found." });
-
             return Ok(new
             {
                 status = 200,
-                message = "Success",
+                message = violations.Count == 0 ? "No violations have been recorded yet." : "Violations retrieved successfully.",
                 total = violations.Count,
                 data = violations.Select(v => new
                 {
